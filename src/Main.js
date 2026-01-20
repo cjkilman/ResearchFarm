@@ -1,3 +1,7 @@
+
+// Global Property Service
+const SCRIPT_PROPS = PropertiesService.getScriptProperties();
+
 function onOpen() {
   var ui = SpreadsheetApp.getUi();
   // Or DocumentApp or FormApp.

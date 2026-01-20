@@ -556,7 +556,7 @@ function isSdeJobRunning() {
 
 /**
  * STAGE 1: START (Called by user)
- * Updated to include ALL required SDE files.
+ * Updated: Orchestrator trigger logic removed.
  */
 function sde_job_START() {
   console.log('--- SDE JOB START INITIATED (Silent Mode) ---');
@@ -585,11 +585,11 @@ function sde_job_START() {
     SpreadsheetApp.flush();
     SCRIPT_PROPS.setProperty(KEY_BACKUP_SETTINGS, JSON.stringify(backupSettings));
 
-    // --- Setting MAINTENANCE FLAG ---
+    // --- Setting MAINTENANCE FLAG (Optional: Keep if other tools use it, otherwise safe to remove) ---
     console.log('START: Setting system to MAINTENANCE mode.');
     SCRIPT_PROPS.setProperty(GLOBAL_STATE_KEY, 'MAINTENANCE');
-    _deleteTriggersFor('masterOrchestrator');
-    console.log('START: Orchestrator trigger deleted. System is halted.');
+    
+    // REMOVED: _deleteTriggersFor('masterOrchestrator');
 
     // --- DEFINE THE FULL JOB LIST HERE ---
     const { SdePage } = sdeLib();
@@ -598,13 +598,13 @@ function sde_job_START() {
       new SdePage(
         "SDE_invTypes",
         "invTypes.csv",
-        ["typeID", "groupID", "typeName", "volume", "marketGroupID", "basePrice"] // Add this
+        ["typeID", "groupID", "typeName", "volume", "marketGroupID", "basePrice"]
       ),
       // 2. Industry Materials (Heavy - All Columns)
       new SdePage(
         "SDE_industryActivityMaterials",
         "industryActivityMaterials.csv",
-        null // null = Grab ALL columns
+        null 
       ),
       // 3. Industry Products (Medium - All Columns)
       new SdePage(
@@ -757,13 +757,12 @@ function sde_job_PROCESS() {
 function sde_job_FINALIZE() {
   // --- Robust Lock Handling ---
   const lock = LockService.getScriptLock();
-  let lockAcquired = false; // Flag to track lock state
+  let lockAcquired = false;
   try {
     console.log('FINALIZE: Attempting to acquire ScriptLock (max wait 7 min)...');
-    lock.waitLock(420000); // Wait up to 7 minutes
-    lockAcquired = true; // Set flag ONLY if waitLock() succeeds
+    lock.waitLock(420000); 
+    lockAcquired = true; 
     console.log('FINALIZE: ScriptLock acquired.');
-    // --- END Robust Lock Handling ---
 
     console.log('--- SDE JOB FINALIZE STARTED (Silent Mode) ---');
 
@@ -771,20 +770,18 @@ function sde_job_FINALIZE() {
     const backupSettingsJSON = SCRIPT_PROPS.getProperty(KEY_BACKUP_SETTINGS);
     if (backupSettingsJSON) {
       const backupSettings = JSON.parse(backupSettingsJSON);
-      const ss = getSS(); // Optimization
-      // FIX: Changed range from B3:C3 (2 cols) to B3:D3 (3 cols)
+      const ss = getSS();
       const loadingHelper = ss.getRange("'Utility'!B3:C3");
       loadingHelper.setValues(backupSettings);
       Logger.log('FINALIZE: Restored formula settings.');
     }
 
-    // 2. Restart Orchestrator & Clear Maintenance Flag
+    // 2. Clear Maintenance Flag (WITHOUT restarting Orchestrator)
     SCRIPT_PROPS.setProperty(GLOBAL_STATE_KEY, 'RUNNING');
     Logger.log('FINALIZE: System state set to RUNNING.');
-    _deleteTriggersFor('masterOrchestrator');
-    ScriptApp.newTrigger('masterOrchestrator').timeBased().everyMinutes(15).create();
-    Logger.log('FINALIZE: Orchestrator trigger recreated.');
-
+    
+    // --- DELETED ORCHESTRATOR RESTART HERE ---
+    
     // 3. Clear all state properties and triggers
     SCRIPT_PROPS.deleteProperty(KEY_JOB_RUNNING);
     SCRIPT_PROPS.deleteProperty(KEY_JOB_LIST);
@@ -799,7 +796,6 @@ function sde_job_FINALIZE() {
     if (!lockAcquired) {
       Logger.log('FINALIZE: Lock unavailable. Aborting.');
     } else {
-      // The fatal error from the mismatch is caught here
       Logger.log(`ERROR in sde_job_FINALIZE: ${e.message} at line ${e.lineNumber}`);
     }
   } finally {
